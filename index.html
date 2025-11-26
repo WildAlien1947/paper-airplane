@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Aviator's Workshop</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Configure the default font and background */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8; 
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Custom class for the 'pressed' button effect */
+        .tutorial-button:active {
+            transform: translateY(1px);
+            box-shadow: 0 1px 3px rgba (0, 0, 0, 0.1);
+        }
+        
+        /* The header must be relative for the planes to be positioned correctly within it */
+        .header-bg {
+            position: relative;
+            overflow: hidden; /* Crucial: Hides the planes until they enter/exit the screen */
+        }
+
+        /* --- VISUALS: Paper Airplane Animation Setup (Emoji) --- */
+        
+        /* Animation 1: Horizontal Movement (Left to Right) */
+        @keyframes fly {
+            0% { transform: translateX(0); } /* Start at the initial `left` position */
+            100% { transform: translateX(120vw); } /* Move outside the viewport */
+        }
+
+        /* Animation 2: Vertical Wobble (Used to add realism) */
+        @keyframes glide {
+            0%, 100% { transform: translateY(0); } /* Wobble around the center line */
+            50% { transform: translateY(-10px); } 
+        }
+
+        /* Style for the emoji element */
+        .airplane-emoji {
+            position: absolute;
+            color: #FFFFFF; /* Emoji color */
+            font-size: 32px; /* Set size for the emoji */
+            opacity: 0.8;  
+            
+            /* **FIX:** Set definitive start position and vertical alignment (50% is center) */
+            left: -10%; /* Start off-screen left */
+            top: 50%; 
+            transform: translateY(-50%); /* Centering the element vertically */
+            
+            /* Combine both animations in separate transform groups to avoid conflict:
+               1. fly controls translateX (horizontal movement)
+               2. glide controls translateY (vertical wobble)
+            */
+            animation: 
+                fly linear infinite,
+                glide ease-in-out infinite alternate; 
+
+            will-change: transform; /* Hint for browser optimization */
+            z-index: 10; 
+        }
+        
+        /* Individual Animation Settings for different speeds/positions */
+        .airplane-emoji:nth-child(1) {
+            animation-duration: 22s, 3s; 
+            animation-delay: 0s;
+            font-size: 36px;
+        }
+
+        .airplane-emoji:nth-child(2) {
+            animation-duration: 28s, 4s;
+            animation-delay: 8s;
+            font-size: 28px;
+        }
+
+        .airplane-emoji:nth-child(3) {
+            animation-duration: 18s, 2.5s;
+            animation-delay: 4s;
+            font-size: 44px;
+        }
+        
+        /* Spinner styles */
+        .loader {
+            border-top: 4px solid #3b82f6; /* Blue */
+            border-right: 4px solid transparent;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-blue': '#1e40af', /* Dark Blue */
+                        'accent-green': '#10b981', /* Teal Green */
+                    }
+                }
+            }
+        }
+
+        // --- 1. Instruction Data Structure (WITH MANUAL IMAGE PATHS) ---
+        const airplaneInstructions = {
+            'The Dart': {
+                icon: '🚀',
+                title: 'The Dart (Fast & Straight)',
+                description: 'A classic design optimized for speed and direct flight path. Great for short, powerful throws.',
+                // Using a generic placeholder with a green background
+                imagePath: 'https://placehold.co/400x200/10b981/FFFFFF?text=DART+MODEL+PLACEHOLDER',
+                steps: [
+                    "Fold the paper in half lengthwise and crease sharply.",
+                    "Unfold, then fold the top two corners to the center line.",
+                    "Fold the two new top edges into the center line again, forming a sharp point.",
+                    "Fold the plane in half away from you, along the original center crease.",
+                    "Fold the wings down, making sure the top edge of each wing aligns with the bottom edge of the body.",
+                    "Give it a firm throw straight ahead!"
+                ]
+            },
+            'The Glider': {
+                icon: '🕊️',
+                title: 'The Glider (Distance King)',
+                description: 'This design has long wings and a stable body, perfect for maximizing flight time and distance with a smooth glide.',
+                // Using a generic placeholder with a yellow background
+                imagePath: 'https://placehold.co/400x200/f59e0b/333333?text=GLIDER+MODEL+PLACEHOLDER',
+                steps: [
+                    "Fold the paper in half lengthwise and unfold.",
+                    "Fold the top two corners to the center line.",
+                    "Fold the paper in half again, ensuring the folded corners are inside.",
+                    "Fold down the wings so they cover about two-thirds of the plane's body.",
+                    "Ensure the wingtips curl slightly up for stability during flight.",
+                    "Throw gently with a slight upward angle."
+                ]
+            },
+            'The Falcon': {
+                icon: '🦅',
+                title: 'The Falcon (Acrobatic)',
+                description: 'A medium-difficulty fold that gives you a plane capable of loops and stalls with a powerful throw.',
+                // Using a generic placeholder with a red background
+                imagePath: 'https://placehold.co/400x200/dc2626/FFFFFF?text=FALCON+MODEL+PLACEHOLDER',
+                steps: [
+                    "Start with the classic 'Dart' foundation (steps 1-4 of The Dart).",
+                    "Instead of straight wings, make the wings very narrow and angled steeply downwards.",
+                    "Fold the last inch of the wingtips up sharply to act as stabilizers and control surfaces.",
+                    "Open the plane slightly so the wings form a sharp V-shape.",
+                    "To loop, throw hard and high. To glide, throw softly."
+                ]
+            },
+            'The Condor': {
+                icon: '🦢',
+                title: 'The Condor (Slow Float)',
+                description: 'A wide-winged design that produces tremendous lift at low speed, giving it a very low glide slope. Excellent for indoor flight.',
+                // Using a generic placeholder with a blue background
+                imagePath: 'https://placehold.co/400x200/3b82f6/FFFFFF?text=CONDOR+MODEL+PLACEHOLDER',
+                steps: [
+                    "Fold the paper in half lengthwise and unfold to make a center crease.",
+                    "Fold the top two corners down to meet the center crease.",
+                    "Fold the nose down until the tip meets the bottom edge of the previous folds.",
+                    "Fold the entire plane in half, away from you, along the center crease.",
+                    "Fold the wings down, making sure they are wide to maximize lift and cover at least two-thirds of the body.",
+                    "Add wing dihedral by gently tilting the wings up slightly so they form a shallow 'V' shape when viewed from the front.",
+                    "Throw gently and level to initiate a slow, steady glide."
+                ]
+            },
+            'The Hammer': {
+                icon: '🔨',
+                title: 'The Hammer (Expert Jet)',
+                description: 'An expert-level fold with a snub nose and thick fuselage designed for stability and fast distance flight.',
+                // Using a generic placeholder with a gray background
+                imagePath: 'https://placehold.co/400x200/4b5563/FFFFFF?text=HAMMER+MODEL+PLACEHOLDER',
+                steps: [
+                    "Fold the paper in half lengthwise and unfold to make a center crease.",
+                    "Fold the top two corners down to meet the center crease.",
+                    "Flip the plane over, and fold the two corners in again, aligning the diagonal edges with the middle crease.",
+                    "Fold the entire plane in half, *in on itself*, creating the thick, snub nose.",
+                    "Fold the wings down so that the top edge of the wing runs straight from the top of the snub nose to the back edge.",
+                    "Fold the whole thing in half *outward* (the opposite direction), ensuring the snub nose is on the outside.",
+                    "Flatten firmly and throw with maximum force for speed."
+                ]
+            }
+        };
+
+        // --- Utility function for getting the image path (No API calls needed anymore) ---
+        function getImagePath(planeName) {
+            return airplaneInstructions[planeName] ? airplaneInstructions[planeName].imagePath : null;
+        }
+
+        // --- 2. Function to Render Instructions (Simplified, no async/loader needed) ---
+        function renderInstructions(planeName) {
+            const data = airplaneInstructions[planeName];
+            const instructionsArea = document.getElementById('instructions-area');
+
+            if (!data) {
+                instructionsArea.innerHTML = `<h3 class="text-xl font-medium text-red-500 mb-2">Error</h3><p class="text-gray-500">Instructions not found for this design.</p>`;
+                return;
+            }
+
+            // Get the static image path/URL
+            const imageUrl = getImagePath(planeName);
+
+            // Generate the image HTML
+            const imageHtml = imageUrl 
+                ? `<div class="mb-6 p-4 bg-white rounded-lg shadow-md border border-gray-200">
+                      <h4 class="text-lg font-semibold text-gray-700 mb-3">Finished Product (Placeholder)</h4>
+                      <img src="${imageUrl}" 
+                           alt="Placeholder image for paper airplane model: ${data.title}" 
+                           class="w-full h-auto max-h-72 object-contain rounded-lg shadow-inner"
+                           onerror="this.onerror=null;this.src='https://placehold.co/400x200/cccccc/333333?text=Image+Unavailable'; this.alt='Placeholder image: Image file path is invalid';"
+                      >
+                   </div>`
+                : `<div class="mb-6 p-4 bg-yellow-100 border border-yellow-300 rounded-lg text-yellow-800">
+                       <p class="font-medium">⚠️ No image path defined for this design. Please add it to the JavaScript data structure.</p>
+                   </div>`;
+
+            // Generate the list of steps
+            const stepsList = data.steps.map((step, index) => 
+                `<li class="mb-3 p-3 bg-white border border-gray-200 rounded-lg shadow-sm">
+                    <span class="font-semibold text-primary-blue">${index + 1}.</span> ${step}
+                </li>`
+            ).join('');
+
+            // 3. Construct the final HTML content and render it
+            instructionsArea.innerHTML = `
+                <div class="md:grid md:grid-cols-2 md:gap-6">
+                    <!-- Left Column: Image -->
+                    <div>
+                        ${imageHtml}
+                    </div>
+                    
+                    <!-- Right Column: Description and Icon -->
+                    <div class="md:col-span-1">
+                        <div class="flex items-center space-x-4 mb-4 border-b pb-4">
+                            <span class="text-4xl">${data.icon}</span>
+                            <h3 class="text-2xl font-bold text-gray-800">${data.title}</h3>
+                        </div>
+                        <p class="text-gray-600 mb-6">${data.description}</p>
+                    </div>
+                </div>
+                
+                <!-- Full Width: Steps -->
+                <h4 class="text-xl font-semibold text-gray-800 mb-4 border-t pt-6">Folding Instructions</h4>
+                <ol class="list-none p-0 space-y-3">
+                    ${stepsList}
+                </ol>
+            `;
+        }
+
+        // --- 3. Initialize Event Listeners after the document loads (Same as before) ---
+        document.addEventListener('DOMContentLoaded', () => {
+            const buttons = document.querySelectorAll('.tutorial-button');
+            
+            buttons.forEach(button => {
+                button.addEventListener('click', (event) => {
+                    // FIX: Retrieve the plane name directly from the reliable 'data-plane' attribute
+                    const planeName = event.currentTarget.getAttribute('data-plane');
+
+                    // Render instructions is now synchronous
+                    renderInstructions(planeName);
+
+                    // Add an active state to the button that was clicked
+                    buttons.forEach(btn => btn.classList.remove('ring-4', 'ring-offset-2', 'ring-opacity-75', 'ring-yellow-500', 'ring-blue-500', 'ring-red-500', 'ring-gray-500', 'ring-accent-green'));
+                    
+                    // Add specific ring color based on button text/data
+                    let ringColor = 'ring-yellow-500'; // Default for Glider
+                    if (planeName === 'The Condor') {
+                        ringColor = 'ring-blue-500';
+                    } else if (planeName === 'The Hammer') {
+                        ringColor = 'ring-gray-500';
+                    } else if (planeName === 'The Dart') {
+                        ringColor = 'ring-accent-green'; // Green for Dart
+                    } else if (planeName === 'The Falcon') {
+                        ringColor = 'ring-red-500'; // Red for Falcon
+                    }
+                    
+                    event.currentTarget.classList.add('ring-4', 'ring-offset-2', 'ring-opacity-75', ringColor);
+                });
+            });
+
+            // Load the first set of instructions by default
+            renderInstructions('The Dart');
+            // Visually highlight the default loaded button (The Dart)
+            document.querySelector('.tutorial-button[data-plane="The Dart"]').classList.add('ring-4', 'ring-offset-2', 'ring-opacity-75', 'ring-accent-green');
+        });
+
+    </script>
+</head>
+<body class="p-4 sm:p-8">
+
+    <div class="max-w-4xl w-full bg-white shadow-2xl rounded-xl overflow-hidden">
+        
+        <!-- Header Section - Use 'header-bg' class to ensure position: relative and overflow: hidden -->
+        <header class="header-bg bg-primary-blue text-white p-8 rounded-t-xl">
+            <!-- Paper Airplane Visuals Container -->
+            <div class="airplane-container">
+                
+                <!-- Emoji 1 -->
+                <span class="airplane-emoji">✈️</span>
+                
+                <!-- Emoji 2 -->
+                <span class="airplane-emoji">✈️</span>
+
+                <!-- Emoji 3 -->
+                <span class="airplane-emoji">✈️</span>
+
+            </div>
+
+            <!-- Header Text Content (Ensuring high Z-index) -->
+            <h1 class="text-4xl sm:text-5xl font-extrabold mb-1 relative z-20">
+                The Aviator's Workshop 
+            </h1>
+            <p class="text-lg opacity-90 relative z-20">
+                Your launchpad for folding high-performance paper airplanes.
+            </p>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="p-6 sm:p-10">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-8 border-b pb-3">
+                Select Your Flight Plan
+            </h2>
+
+            <!-- Button Container -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:flex md:flex-row justify-center items-center gap-4 mb-10">
+
+                <button data-plane="The Dart" class="tutorial-button 
+                       bg-accent-green text-white font-bold py-3 px-8 rounded-full 
+                       shadow-xl transition duration-200 ease-in-out 
+                       hover:bg-green-500 hover:shadow-2xl hover:scale-[1.02]
+                       focus:outline-none focus:ring-4 focus:ring-accent-green focus:ring-opacity-50">
+                    The Dart (Fast & Straight)
+                </button>
+
+                <button data-plane="The Glider" class="tutorial-button 
+                       bg-yellow-500 text-gray-800 font-bold py-3 px-8 rounded-full 
+                       shadow-xl transition duration-200 ease-in-out 
+                       hover:bg-yellow-400 hover:shadow-2xl hover:scale-[1.02]
+                       focus:outline-none focus:ring-4 focus:ring-yellow-500 focus:ring-opacity-50">
+                    The Glider (Distance King)
+                </button>
+
+                <button data-plane="The Falcon" class="tutorial-button 
+                       bg-red-600 text-white font-bold py-3 px-8 rounded-full 
+                       shadow-xl transition duration-200 ease-in-out 
+                       hover:bg-red-500 hover:shadow-2xl hover:scale-[1.02]
+                       focus:outline-none focus:ring-4 focus:ring-red-600 focus:ring-opacity-50">
+                    The Falcon (Acrobatic)
+                </button>
+                
+                <!-- The Condor -->
+                <button data-plane="The Condor" class="tutorial-button 
+                       bg-blue-500 text-white font-bold py-3 px-8 rounded-full 
+                       shadow-xl transition duration-200 ease-in-out 
+                       hover:bg-blue-400 hover:shadow-2xl hover:scale-[1.02]
+                       focus:outline-none focus:ring-4 focus:ring-blue-500 focus:ring-opacity-50">
+                    The Condor (Slow Float)
+                </button>
+                
+                <!-- The Hammer -->
+                <button data-plane="The Hammer" class="tutorial-button 
+                       bg-gray-700 text-white font-bold py-3 px-8 rounded-full 
+                       shadow-xl transition duration-200 ease-in-out 
+                       hover:bg-gray-600 hover:shadow-2xl hover:scale-[1.02]
+                       focus:outline-none focus:ring-4 focus:ring-gray-700 focus:ring-opacity-50">
+                    The Hammer (Expert Jet)
+                </button>
+
+            </div>
+            
+            <!-- Instructions Area - Content will be injected here -->
+            <section id="instructions-area" class="bg-gray-100 p-6 rounded-xl border-4 border-dashed border-primary-blue/30 min-h-64">
+                <!-- Content injected by JS -->
+            </section>
+        </main>
+    </div>
+
+</body>
+</html>
